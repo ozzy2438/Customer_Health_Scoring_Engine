@@ -1,0 +1,53 @@
+version: 2
+
+models:
+  - name: customer_health_score
+    description: "Composite health score per customer, refreshed daily via Airflow."
+    columns:
+      - name: customer_id
+        tests:
+          - unique
+          - not_null
+      - name: health_score
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100
+      - name: risk_tier
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["Healthy", "Monitor", "At Risk", "Critical"]
+      - name: arr
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+
+  - name: revenue_waterfall
+    description: "Monthly revenue movements (New / Expansion / Contraction / Churn) by cohort."
+    columns:
+      - name: snapshot_month
+        tests:
+          - not_null
+      - name: revenue_movement
+        tests:
+          - accepted_values:
+              values: ["New", "Expansion", "Contraction", "Churned", "Retained"]
+
+  - name: cohort_retention
+    description: "Month-over-month retention rates per customer acquisition cohort."
+    columns:
+      - name: cohort_month
+        tests:
+          - not_null
+      - name: months_since_start
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              min_value: 0
+      - name: retention_rate_pct
+        tests:
+          - dbt_utils.accepted_range:
+              min_value: 0
+              max_value: 100

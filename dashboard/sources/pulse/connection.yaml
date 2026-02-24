@@ -1,0 +1,4 @@
+name: pulse
+type: duckdb
+options:
+  filename: ../../pulse.duckdb

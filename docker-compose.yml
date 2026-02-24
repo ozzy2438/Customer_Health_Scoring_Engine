@@ -1,0 +1,76 @@
+version: "3.8"
+
+services:
+  # ── Lightweight local database ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pulse_db
+      POSTGRES_USER: pulse
+      POSTGRES_PASSWORD: pulse_local
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init_db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ── Airflow (standalone, LocalExecutor) ────────────────────────────────────
+  airflow:
+    image: apache/airflow:2.9.1-python3.11
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: >-
+        postgresql+psycopg2://pulse:pulse_local@postgres:5432/pulse_db
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__WEBSERVER__SECRET_KEY: pulse_secret_change_in_prod
+      HUBSPOT_ACCESS_TOKEN: ${HUBSPOT_ACCESS_TOKEN:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      PULSE_ENV: ${PULSE_ENV:-dev}
+      DBT_DB_PATH: /opt/pulse/pulse.duckdb
+    volumes:
+      - ./orchestration/dags:/opt/airflow/dags
+      - ./ingestion:/opt/airflow/plugins/ingestion
+      - ./reverse_etl:/opt/airflow/plugins/reverse_etl
+      - ./monitoring:/opt/airflow/plugins/monitoring
+      - ./config:/opt/airflow/plugins/config
+      - .:/opt/pulse
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      bash -c "
+        pip install --quiet duckdb pandas numpy pydantic-settings requests &&
+        airflow db migrate &&
+        airflow users create
+          --username admin --password admin
+          --firstname Pulse --lastname Admin
+          --role Admin --email admin@pulse.dev || true &&
+        airflow scheduler &
+        exec airflow webserver
+      "
+
+  # ── dbt runner ──────────────────────────────────────────────────────────────
+  dbt:
+    build:
+      context: .
+      dockerfile: Dockerfile.dbt
+    volumes:
+      - .:/usr/app/pulse
+    environment:
+      DBT_DB_PATH: /usr/app/pulse/pulse.duckdb
+      PULSE_ENV: ${PULSE_ENV:-dev}
+    working_dir: /usr/app/pulse
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["tail", "-f", "/dev/null"]  # Keep alive for `make run`
+
+volumes:
+  pgdata:

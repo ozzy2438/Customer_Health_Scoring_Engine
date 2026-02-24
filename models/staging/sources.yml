@@ -1,0 +1,33 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Raw ingested data from HubSpot CRM and product telemetry"
+    schema: raw
+
+    tables:
+      - name: hubspot_companies
+        description: "Companies extracted from HubSpot CRM"
+        columns:
+          - name: properties__hs_object_id
+            tests: [unique, not_null]
+
+      - name: hubspot_deals
+        description: "Deal records with stage, amount, and close date"
+        columns:
+          - name: properties__hs_object_id
+            tests: [unique, not_null]
+
+      - name: hubspot_contacts
+        description: "Contact records with lifecycle stage"
+        columns:
+          - name: properties__hs_object_id
+            tests: [unique, not_null]
+
+      - name: product_usage
+        description: "Daily product usage telemetry per customer"
+        columns:
+          - name: customer_id
+            tests: [not_null]
+          - name: date
+            tests: [not_null]
